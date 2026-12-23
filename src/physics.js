@@ -1,0 +1,47 @@
+// Six-degree-of-freedom kayak on the ditch surface. Contact points along the hull give pitch, roll and bounce for free.
+import * as THREE from 'three';
+import * as K from './track.js';
+import { seaY } from './world.js';
+import { clamp, lerp, smooth, damp, noise } from './util.js';
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), G = 9.81, MASS = 92;
+const PTS = []; for (const [z, w, y] of [[-1.28, .06, .13], [-.95, .17, .05], [-.5, .235, .012], [0, .25, .004], [.5, .225, .01], [.95, .15, .06], [1.2, .05, .11]]) for (const s of [-1, 1]) PTS.push(V3(s * w, y, z));
+const I = V3(20, 24, 7); // pitch, yaw, roll
+export class Boat {
+  constructor() { this.p = V3(); this.v = V3(); this.q = new THREE.Quaternion(); this.w = V3(); this.obs = []; this.reset(0, 2.9, .1, 0); }
+  reset(s, u, yaw = 0, speed = 0) { const w = K.toWorld(s, u), e = .3, hu = (K.profile(s, u + e) - K.profile(s, u - e)) / (2 * e), hs = (K.height(s + .6, u) - K.height(s - .6, u)) / 1.2; const h = K.heading(s), up = V3(-hu * Math.cos(h) - hs * Math.sin(h), 1, -hu * Math.sin(h) + hs * Math.cos(h)).normalize(); const H = h + yaw, f = V3(Math.sin(H), 0, -Math.cos(H)); f.addScaledVector(up, -f.dot(up)).normalize(); const r = V3().crossVectors(f, up); this.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, up, f.clone().negate())); this.p.set(w.x, w.y + K.profile(s, u) + .03, w.z); this.v.copy(f).multiplyScalar(speed); this.w.set(0, 0, 0); this.s = s; this.u = u; this.air = 0; this.contacts = 14; this.crash = 0; this.surf = { water: 0, ivy: 0, lit: 0, con: 1 }; this.hit = 0; this.inSea = 0; this.acc = V3(); this.impact = 0; this.steer = 0; this.scrape = 0; this.sub = 0; this.rough = 0; this.landed = 0; this.maxV = 0; this.dive = 0; this.dived = false; this.pin = 0; this.ghost = 0; this.tuck = 0; }
+  sample(o, x, z, y) { const t = K.project(x, z, this.s); o.s = t.s; o.u = t.u; if (t.s >= K.LEN) { o.h = -6; return o; } o.h = K.height(t.s, t.u); return o; }
+  step(dt, inp, time) {
+    const { p, v, q, w } = this; const F = V3(0, -MASS * G, 0), T = V3(); const X = V3(1, 0, 0).applyQuaternion(q), Y = V3(0, 1, 0).applyQuaternion(q), Z = V3(0, 0, 1).applyQuaternion(q), fw = Z.clone().negate(); const o = this._o ??= {}, d = this._d ??= {};
+    const t = K.project(p.x, p.z, this.s); this.s = t.s; this.u = t.u; this.steer = damp(this.steer, inp.steer, 9, dt); const com = p.clone().addScaledVector(Y, .24);
+    let n = 0, sea = 0; const N = V3(); let water = 0, ivy = 0, lit = 0, con = 0, imp = 0; const vf = v.dot(fw), vl = v.dot(X);
+    const mus = []; const overSea = t.s > K.LEN - 2.5;
+    for (const l of PTS) { const r = l.clone().applyQuaternion(q), P = p.clone().add(r); this.sample(o, P.x, P.z); const pv = v.clone().add(V3().crossVectors(w, P.clone().sub(com))); 
+      if (o.s < K.LEN) { const pen = o.h - P.y; if (pen > 0) { const e = .22, c = Math.cos(K.heading(o.s)), sn = Math.sin(K.heading(o.s)), hu = clamp((K.profile(o.s, o.u + e) - K.profile(o.s, o.u - e)) / (2 * e), -2.2, 2.2), hs = (K.height(Math.min(o.s + e, K.LEN), o.u) - K.height(o.s - e, o.u)) / (e + Math.min(e, K.LEN - o.s)); const nn = V3(-hu * c - hs * sn, 1, -hu * sn + hs * c).normalize(); const vn = pv.dot(nn); let f = Math.max(0, Math.min(pen, .16) * 15000 - vn * (vn < 0 ? 620 : 260)); f = Math.min(f, 5200); imp = Math.max(imp, -vn); n++; N.add(nn);
+          K.dress(o.s, o.u, d); const cw = K.param('cw', o.s), W = smooth(cw + .05, cw - .15, Math.abs(o.u)); const iv = d.ivy * (1 - W), li = d.lit * (1 - W) * (1 - iv); water += W; ivy += iv; lit += li; con += Math.max(0, 1 - W - iv - li); let mu = lerp(lerp(lerp(.105, .085, d.moss), .17, li), .25, iv); mu = lerp(mu, .026, W); mu = lerp(mu, .010, d.wet); mu *= inp.grip ?? 1;
+          const tv = pv.clone().addScaledVector(nn, -vn), vs = tv.length(); const f0 = tv.dot(fw), l0 = tv.dot(X); // along hull slides, across it bites
+          const fr = f * mu / Math.max(vs, .25); const R = V3().addScaledVector(fw, -f0 * fr).addScaledVector(X, -l0 * fr * 1.5 - clamp(l0, -4, 4) * f * .055); const fo = nn.clone().multiplyScalar(f).add(R); F.add(fo); T.add(V3().crossVectors(P.clone().sub(com), fo)); } }
+      if (overSea) { const lev = seaY(P.x, P.z, time), dep = lev - P.y; if (dep > 0) { sea++; const b = Math.min(dep, .34) / .34 * MASS * G * .215 * (this.dive > 0 ? .30 : 1 + .8 * smooth(.3, 1.2, dep)); const fo = V3(0, b, 0).addScaledVector(pv, -(9 + 10 * pv.length() * .35) * .55).addScaledVector(X, -pv.dot(X) * 16).addScaledVector(Y, -pv.dot(Y) * 26); F.add(fo); T.add(V3().crossVectors(P.clone().sub(com), fo)); } } }
+    const g = n / PTS.length; if (n) N.normalize(); else N.set(0, 1, 0); this.N = N; const wasAir = this.air; this.air = n || sea ? 0 : this.air + dt; this.contacts = n; const kk = 1 - Math.exp(-dt * 14), sf = this.surf, m = Math.max(n, 1); if (n) { sf.water += (water / m - sf.water) * kk; sf.ivy += (ivy / m - sf.ivy) * kk; sf.lit += (lit / m - sf.lit) * kk; sf.con += (con / m - sf.con) * kk; }
+    if (wasAir > .16 && n) this.landed = Math.max(this.landed, imp);
+    // foliage drags at speed
+    const sp = v.length(); F.addScaledVector(v, -(1.6 + 1.0 * ivy / m) * .145 * sp * (1 - .36 * this.tuck)); if (inp.brake && n) F.addScaledVector(fw, -(vf > .6 ? Math.min(vf, 2) * .5 * 160 : MASS * 1.9 * clamp(1 + vf / 2.2)));
+    // paddle: a planted blade yaws the boat and pushes it sideways; strokes only matter when slow
+    this.tuck = damp(this.tuck, inp.drive && !inp.brake && !sea && !this.crash && vf > 7.5 ? 1 : 0, 4.5, dt); const tk = this.tuck; const st = this.steer * (1 - .5 * tk), au = clamp(g * 1.6) + (sea ? .6 : 0), bite = clamp(.35 + sp / 9, .35, 1.15);
+    const yaw = -w.dot(Y); const hs = K.heading(this.s), track = Math.atan2(V3().crossVectors(V3(Math.sin(hs), 0, -Math.cos(hs)), fw).y * -1, V3(Math.sin(hs), 0, -Math.cos(hs)).dot(fw)); // + = pointing right of the ditch
+    const vh = sp > 1.5 ? Math.atan2(vl, Math.max(vf, .5)) : 0; const off = lerp(.50, .27, smooth(3, 13, sp)); const want = st * (sea ? 1.9 * bite : lerp(1.15, .42, smooth(3, 12, sp))) + clamp(vh, -.6, .6) * 1.9 * (1 - Math.abs(st) * .6) - (sea ? 0 : clamp(track - st * off, -.8, .8) * 2.1 * smooth(1.5, 7, sp)); T.addScaledVector(Y, -(want - yaw) * (sea ? 150 : 210) * au);
+    if (!sea) F.addScaledVector(X, st * MASS * 2.6 * clamp(sp / 5) * au); if (inp.drive && (n || sea)) F.addScaledVector(fw, MASS * inp.drive * (sea ? 1.5 : 1.9) * clamp(1.15 - vf / 7)); if (inp.push) F.addScaledVector(fw, MASS * inp.push);
+    // paddler balance: hips keep the boat near the surface normal, leaning into the turn
+    const up = N.clone().lerp(V3(0, 1, 0), n ? .30 : .55).addScaledVector(X, st * .20).normalize(); if (this.inSea > 1 && !this.dived) { this.dived = true; this.dive = .85; w.addScaledVector(X, -2.1).addScaledVector(fw, .9); v.y -= 1.4; } if (this.dive > 0) this.dive -= dt; const ax = V3().crossVectors(Y, up); if (sea && Y.dot(up) < .2) { if (ax.lengthSq() < .05) ax.copy(fw); ax.normalize().multiplyScalar(1.6); } const bal = this.crash ? 0 : (this.dive > 0 ? 20 : sea ? 190 : n ? 330 : 90); T.addScaledVector(ax, bal).addScaledVector(w, this.crash ? -1 : -(n ? 34 : sea ? 26 : 9)); 
+    // surface without leaping back out
+    if (sea && this.dive <= 0 && t.s >= K.LEN - 1 && this.p.y > -.9 && this.v.y > .7) F.y -= (this.v.y - .7) * MASS * 9;
+    // the outflow carries the boat clear of the wall
+    if (sea && this.dive <= 0 && t.s >= K.LEN - 1 && this.s < K.LEN + 24) { const hz = K.heading(K.LEN); F.x += Math.sin(hz) * MASS * 2.8; F.z -= Math.cos(hz) * MASS * 2.8; }
+    // obstacles
+    this.hit = 0; this.pin = sp < 1.1 && (inp.drive || inp.brake) ? (this.pin || 0) + dt : Math.max(0, (this.pin || 0) - dt * .5); if (this.pin > 1.4) this.ghost = 1.6; if (this.ghost > 0) this.ghost -= dt; for (const b of this.obs) { if (this.ghost > 0) break; if (Math.abs(b.s - this.s) > 4 + b.r) continue; for (const a of b.seg) { const rel = a.clone().sub(com), z = clamp(rel.dot(fw), -1.05, 1.22), cp = com.clone().addScaledVector(fw, z), dl = V3().subVectors(cp, a); const D = dl.length(), R = b.r + .27; if (D < R && D > 1e-3) { dl.divideScalar(D); const rr = cp.clone().sub(com), pv = v.clone().add(V3().crossVectors(w, rr)), vn = pv.dot(dl); if (vn < 0) { const j = -vn * 1.25 * MASS * .62 * (b.soft ?? 1); v.addScaledVector(dl, j / MASS); const L = V3().crossVectors(rr, dl.clone().multiplyScalar(j)); w.add(this.invI(L, X, Y, Z).multiplyScalar(.55)); const e = -vn * (b.soft ?? 1); if (e > this.hit) { this.hit = e; this.hitObj = b; } } p.addScaledVector(dl, (R - D) * .6); } } }
+    // integrate
+    v.addScaledVector(F, dt / MASS); w.add(this.invI(T, X, Y, Z).multiplyScalar(dt)); w.clampLength(0, 9); p.addScaledVector(v, dt); // rotate about the centre of mass
+    const wl = w.length(); if (wl > 1e-5) { const dq = new THREE.Quaternion().setFromAxisAngle(w.clone().divideScalar(wl), wl * dt); q.premultiply(dq).normalize(); const Y2 = V3(0, 1, 0).applyQuaternion(q); p.copy(com).addScaledVector(v, dt).addScaledVector(Y2, -.24); }
+    this.acc.lerp(F.divideScalar(MASS), 1 - Math.exp(-dt * 40)); this.impact = Math.max(this.impact, imp > 1.1 ? imp : 0); this.speed = sp; this.vf = vf; this.vl = vl; this.inSea = sea; this.tilt = Y.dot(N); this.maxV = Math.max(this.maxV, sp); this.fwd = fw; this.up = Y; this.right = X;
+  }
+  invI(L, X, Y, Z) { return V3().addScaledVector(X, L.dot(X) / I.x).addScaledVector(Y, L.dot(Y) / I.y).addScaledVector(Z, L.dot(Z) / I.z); }
+}

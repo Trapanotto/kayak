@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GL, mat } from './shade.js';
 import * as K from './track.js';
-import { clamp, lerp } from './util.js';
+import { clamp, lerp } from './util.js'; import { slice, built } from './load.js';
 
 const VS = GL + /* glsl */`
 in vec3 aT; in vec4 aMask; in vec2 aArc; out vec3 vP,vN,vT,vTg; out vec4 vM; out vec2 vA; invariant gl_Position;
@@ -76,7 +76,7 @@ void main(){
 const DFS = `precision highp float; out vec4 o; void main(){o=vec4(1.);}`;
 export const depthFS = DFS;
 
-export function buildTerrain(scene) {
+export async function buildTerrain(scene) {
   const m = mat({ vs: VS, fs: FS }), dm = mat({ vs: VS, fs: DFS });
   const ds = .4, s0 = K.S_MIN + 2, rows = Math.round((K.LEN - s0) / ds), per = 50;
   // lateral template: fractions inside [cw, toe, top, top+34]
@@ -89,7 +89,7 @@ export function buildTerrain(scene) {
   const row = (s) => { const L = lat(s, -1), R = lat(s, 1); return [...L.slice(1).reverse().map(v => -v), ...R]; };
   const all = []; for (let i = 0; i <= rows; i++) all.push(row(s0 + i * ds));
   const c = {};
-  for (let r = 0; r < rows; r += per) {
+  for (let r = 0; r < rows; r += per) { built(.45 * r / rows); await slice();
     const n = Math.min(per, rows - r) + 1, g = new THREE.BufferGeometry(), P = new Float32Array(n * cols * 3), Nn = new Float32Array(n * cols * 3), T = new Float32Array(n * cols * 3), Mk = new Float32Array(n * cols * 4), A = new Float32Array(n * cols * 2);
     for (let i = 0; i < n; i++) {
       const s = s0 + (r + i) * ds, us = all[r + i]; K.centre(s, c); const ch = Math.cos(c.h), sh = Math.sin(c.h), cw = K.param('cw', s); let arc = 0, pu = 0, ph = 0; const mid = nl - 1; const arcs = new Float32Array(cols), hs = us.map(u => K.profile(s, u));

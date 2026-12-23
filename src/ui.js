@@ -4,8 +4,10 @@ export const MEDALS = [['Gold', 44], ['Silver', 49], ['Bronze', 58]];
 const medal = (t) => MEDALS.find(m => t <= m[1]), next = (t) => [...MEDALS].reverse().find(m => t > m[1]);
 const $ = (i) => document.getElementById(i);
 export class UI {
-  constructor(g) { this.g = g; document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { const a = b.dataset.act; if (a === 'start') g.press(); if (a === 'again') { g.reset(); g.go(); } if (a === 'resume') g.pause(false); })); }
-  load(f) { $('bar').style.transform = `scaleX(${Math.min(1, f)})`; }
+  constructor(g) { this.g = g; document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => { const a = b.dataset.act; if (a === 'start') g.press(); if (a === 'again') { g.reset(); g.go(); } if (a === 'resume') g.pause(false); if (a === 'pause' && ['run', 'crash', 'sea'].includes(g.state)) g.pause(true); })); }
+  load(f) { this.lt = Math.min(1, f); if (this.lr) return; this.lr = true; this.ls ??= globalThis.P?.v || 0; const step = () => { this.ls = Math.min(this.lt, this.ls + Math.max(.004, (this.lt - this.ls) * .4)); $('bar').style.transform = `scaleX(${this.ls})`; const p = Math.floor(this.ls * 100 + 1e-6); if (p !== this.lp) { this.lp = p; $('pct').textContent = p + ' %'; $('load').setAttribute('aria-valuenow', p); } if (this.ls < this.lt) requestAnimationFrame(step); else this.lr = false; }; step(); }
+  full() { return new Promise(r => { const t0 = performance.now(), w = () => this.ls >= 1 || performance.now() - t0 > 600 ? r() : setTimeout(w, 16); w(); }); }
+  fail(e, why) { console.error(e); $('pct').textContent = why ? 'Stopped' : 'Could not load'; $('why').textContent = why || (/webgl/i.test(e?.message || '') ? 'This browser has no WebGL 2, which the game needs.' : 'Check your connection, then reload the page.'); $('load').querySelector('i').style.display = 'none'; }
   show(n) { document.body.dataset.ui = n; if (n === 'title') { const b = this.g.best; $('best').textContent = b ? `Best ${f2(b.t)}${medal(b.t) ? `, ${medal(b.t)[0].toLowerCase()}` : ''}` : `Bronze is ${f2(MEDALS[2][1])}`; } }
   update(t, v, s) { const k = Math.round(v * 3.6); if (k !== this._k) { $('kmh').textContent = k; this._k = k; } const q = fmt(this.g.finished ?? t); if (q !== this._q) { $('clock').textContent = q; this._q = q; } if (this.hT && performance.now() > this.hT) { $('note').className = ''; this.hT = 0; } }
   note(h, c, ms) { const n = $('note'); n.innerHTML = h; n.className = 'on ' + c; this.hT = performance.now() + ms; }

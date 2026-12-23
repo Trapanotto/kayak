@@ -4,9 +4,9 @@ First-person downhill kayaking: 700 metres of drainage ditch, from a ledge in th
 
 ## Play
 
-**[Play in the browser](https://trapanotto.github.io/kayak/)** (about 36 MB to load, needs a keyboard or gamepad)
+**[Play in the browser](https://trapanotto.github.io/kayak/)** on a computer or phone. It starts after about 4 MB (3 MB on phones); computers fetch the sharper textures in the background.
 
-To run it locally, double-click `Play Trapanotto Kayak.cmd`, or run `node server.mjs --open`. It needs Node and a browser with WebGL 2, and a discrete GPU is recommended. Resolution and foliage density drop automatically if the frame rate falls below 50.
+To run it locally, double-click `Play Trapanotto Kayak.cmd`, or run `node server.mjs --open`. It needs Node and a browser with WebGL 2, and a discrete GPU is recommended. If the frame rate stays below 50, reflections, foliage density and resolution step down automatically. Add `?q=0`, `?q=1` or `?q=2` to the address to fix the quality.
 
 | Key | Action |
 | --- | --- |
@@ -18,7 +18,11 @@ To run it locally, double-click `Play Trapanotto Kayak.cmd`, or run `node server
 | G | Ghost of your best run on / off |
 | M / F | Mute / full screen |
 
+On a phone, hold it sideways and drag left or right anywhere to steer. A second finger brakes; the paddling is automatic, the steering is all yours.
+
 Gamepads work too: left stick steers, A or right trigger paddles and tucks, left trigger brakes, Y restarts, Start pauses. A or Start begins a run.
+
+Nothing steers for you. Let go in a bend and the boat runs straight on into the bank.
 
 Water is fast, leaves and ivy are slow. Ride the bends up on the outer wall, where a wet strip is slicker than the channel. The five ledges launch you. The first hard hit is a wild save; a second one before you have settled flips you.
 
@@ -29,7 +33,7 @@ Medals: gold 0:44, silver 0:49, bronze 0:58.
 Plain ES modules, no build step. `src/track.js` defines the course; terrain, plants, physics and lighting all read from it.
 
 `assets/probes.bin` is the baked indirect light. If you change the course or the trees, open the page with `?dev` and rebake it with `G.bakeRun(2)` in the console, which returns the data to save there.
-`tools/make-arm.mjs` regenerates the arm mesh.
+`tools/make-arm.mjs` regenerates the arm mesh and `tools/pack-arm.mjs` packs it. `tools/bake.html` and `tools/make-skydata.mjs` turn the original sky into the small cloud map the game loads. `assets/m` holds the half-size textures used for the quick start and on phones.
 
 ## Rendering
 

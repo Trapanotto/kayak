@@ -4,15 +4,15 @@ import * as THREE from 'three';
 import { GL, mat, U } from './shade.js';
 import { CELLS } from './leaves.js';
 import * as K from './track.js';
-import { rng, clamp, lerp, smooth, fbm, noise } from './util.js';
+import { rng, clamp, lerp, smooth, fbm, noise } from './util.js'; import { slice } from './load.js';
 
 const VS = GL + /* glsl */`
-in vec3 aC; in vec4 aM; in vec2 aUV; in vec4 iP; in vec4 iQ; in vec4 iC; in vec3 iT; uniform float uFar,uFlex; uniform vec4 uBoat;
+in vec3 aC; in vec4 aM; in vec2 aUV; in vec4 iP; in vec4 iQ; in vec4 iC; in vec3 iT; uniform float uFar,uFlex; uniform vec2 uKm; uniform vec4 uBoat;
 out vec3 vP,vN,vT,vG,vTg; out vec3 vUV; out vec4 vC; invariant gl_Position;
 vec3 rot(vec4 q,vec3 v){return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v);}
 void main(){
   vec3 wc=iP.xyz+rot(iQ,aC*iP.w); float d=distance(wc,uCam);
-  float keep=clamp(uFar*uLod/max(d,1.),.08,1.); float k=smoothstep(0.,.12,keep-aM.y*.98); float sc=iP.w*k*min(1./sqrt(keep),2.8);
+  float keep=clamp(uFar*uLod/max(d,1.),uKm.y,uKm.x); float k=smoothstep(0.,.12,keep-aM.y*.98); float sc=iP.w*k*min(1./sqrt(keep),1./sqrt(1.6*uKm.y));
   vec3 off=rot(iQ,position*sc); vec3 P=wc+off;
   float w=uFlex*aM.w; vec2 wn=vec2(sin(uTime*1.7+P.x*.6+aM.y*6.),cos(uTime*1.3+P.z*.5+aM.y*4.)); P.xz+=wn*w*.018;
   vec3 bd=P-uBoat.xyz; float bl=length(bd); float push=uBoat.w*smoothstep(1.9,.3,bl)*aM.w*uFlex; P+=vec3(bd.x,-.5,bd.z)/max(bl,.3)*push*.35+vec3(sin(uTime*31.+aM.y*40.),0.,cos(uTime*27.+aM.y*30.))*push*.05;
@@ -40,7 +40,8 @@ class Geo { constructor() { this.p = []; this.n = []; this.c = []; this.m = []; 
         this.p.push(v.x, v.y, v.z); this.n.push(q.x, q.y, q.z); this.c.push(l.c.x, l.c.y, l.c.z); this.m.push(l.layer, l.rnd, l.ao, l.flex);
         const a = x / colsN, tt = t; let U, V; if (dir === 0) { U = C[0] + a * C[2]; V = C[1] + (1 - tt) * C[3]; } else if (dir === 1) { U = C[0] + tt * C[2]; V = C[1] + a * C[3]; } else { U = C[0] + (1 - tt) * C[2]; V = C[1] + a * C[3]; } this.uv.push(U, V); }
       const W = colsN + 1; for (let y = 0; y < rowsN; y++) for (let x = 0; x < colsN; x++) { const a = b0 + y * W + x; this.i.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); } }
-    const g = new THREE.InstancedBufferGeometry(); const F = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); F('position', this.p, 3); F('normal', this.n, 3); F('aC', this.c, 3); F('aM', this.m, 4); F('aUV', this.uv, 2); g.setIndex(this.i); g.userData.leaves = this.L.length; g.userData.idx = this.L.map(l => l.quad ? 6 : l.lo ? 12 : 24); return g; } }
+    const g = new THREE.InstancedBufferGeometry(); const F = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); F('position', this.p, 3); F('normal', this.n, 3); F('aC', this.c, 3); F('aM', this.m, 4); F('aUV', this.uv, 2); const lo = []; { let b = 0; for (const l of this.L) { const c = l.quad ? 1 : 2, r = l.quad || l.lo ? 1 : 2, e = r * (c + 1); lo.push(b, b + c, b + e, b + c, b + e + c, b + e); b += (r + 1) * (c + 1); } } g.userData.full = this.i.length; for (const q of lo) this.i.push(q); g.setIndex(this.i); g.userData.leaves = this.L.length; g.userData.idx = this.L.map(l => l.quad ? 6 : l.lo ? 12 : 24); return g; } }
+export const KM = { value: new THREE.Vector2(1, .08) }; // largest and smallest share of leaves drawn; the remaining ones grow to cover
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const sph = (r) => { const z = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - z * z); return V3(q * Math.cos(a), z, q * Math.sin(a)); };
 
@@ -69,23 +70,23 @@ export class Foliage {
     const key = group ?? Math.floor(T.s / 16) * 2 + (T.u > 0 ? 1 : 0); const m = this.inst[type]; if (!m.has(key)) m.set(key, []); m.get(key).push(x, y, z, scale, Q.x, Q.y, Q.z, Q.w, col[0], col[1], col[2], ao, T.s, T.u, T.h); }
   finish() { let tri = 0, n = 0; const box = new THREE.Box3(), v = V3();
     for (const k in TYPES) { const t = TYPES[k], g = new Geo(); g.lo = k === 'ivy' || k === 'bush' || k === 'dead'; t.make(g, rng(t.seed * 101)); const base = g.build(); const cum = [0]; for (const i of base.userData.idx) cum.push(cum[cum.length - 1] + i);
-      const un = (o) => ({ uFar: { value: t.far }, uFlex: { value: t.flex }, uTrans: { value: t.trans }, uRough: { value: t.rough }, uSoft: { value: t.soft }, uSat: { value: t.sat }, uOpen: { value: o } });
+      const un = (o) => ({ uKm: KM, uFar: { value: t.far }, uFlex: { value: t.flex }, uTrans: { value: t.trans }, uRough: { value: t.rough }, uSoft: { value: t.soft }, uSat: { value: t.sat }, uOpen: { value: o } });
       const mm = [0, 1].map(o => mat({ vs: VS, fs: FS, uniforms: un(o), side: THREE.DoubleSide, defines: { LEAF: 1 } })), dm = mat({ vs: VS, fs: DF, uniforms: un(0), side: THREE.DoubleSide });
       for (const [key, a] of this.inst[k]) { const c = a.length / 15; n += c; const open = typeof key === 'string' && key.startsWith('open'); const geo = new THREE.InstancedBufferGeometry(); for (const nn in base.attributes) geo.setAttribute(nn, base.attributes[nn]); geo.setIndex(base.index); const ib = new THREE.InstancedInterleavedBuffer(new Float32Array(a), 15); geo.setAttribute('iP', new THREE.InterleavedBufferAttribute(ib, 4, 0)); geo.setAttribute('iQ', new THREE.InterleavedBufferAttribute(ib, 4, 4)); geo.setAttribute('iC', new THREE.InterleavedBufferAttribute(ib, 4, 8)); geo.setAttribute('iT', new THREE.InterleavedBufferAttribute(ib, 3, 12)); geo.instanceCount = c;
         box.makeEmpty(); let ms = 0; for (let i = 0; i < c; i++) { v.set(a[i * 15], a[i * 15 + 1], a[i * 15 + 2]); box.expandByPoint(v); ms = Math.max(ms, a[i * 15 + 3]); } box.expandByScalar(ms * 1.8); geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); geo.boundingBox = box.clone();
-        const me = new THREE.Mesh(geo, mm[open ? 1 : 0]); me.userData = { depth: dm, kind: 'leaf', type: k, far: t.far, max: t.max, cum, box: box.clone(), open, near: a[12] > K.LEN - 90 }; me.matrixAutoUpdate = false; me.onBeforeRender = () => { }; this.scene.add(me); } }
+        const me = new THREE.Mesh(geo, mm[open ? 1 : 0]); me.userData = { depth: dm, kind: 'leaf', type: k, far: t.far, max: t.max, cum, full: base.userData.full, box: box.clone(), open, near: a[12] > K.LEN - 90 }; me.matrixAutoUpdate = false; me.onBeforeRender = () => { }; this.scene.add(me); } }
     return n; }
-  trim(m) { const u = m.userData, keep = clamp(u.far * U.uLod.value / Math.max(u.d || 1, 1), .08, 1), nl = u.cum.length - 1; return u.cum[Math.min(nl, Math.ceil(nl * keep / .98) + 1)]; }
+  trim(m) { const u = m.userData, keep = clamp(u.far * U.uLod.value / Math.max(u.d || 1, 1), KM.value.y, KM.value.x), nl = u.cum.length - 1; return [u.full, 6 * Math.min(nl, Math.ceil(nl * keep / .98) + 1)]; }
   // per-frame: distance cull + trim index count to the leaves that can still be visible
-  update(cam, bake) { for (const m of this.scene.children) { const u = m.userData; if (u.kind !== 'leaf') continue; if (bake) { m.visible = true; m.geometry.setDrawRange(0, Infinity); continue; } const d = u.d = u.box.distanceToPoint(cam); m.visible = d < u.max; const keep = clamp(u.far * U.uLod.value / Math.max(d, 1), .08, 1); const nl = u.cum.length - 1; m.geometry.setDrawRange(0, u.cum[Math.min(nl, Math.ceil(nl * keep / .98) + 1)]); } }
+  update(cam, bake) { for (const m of this.scene.children) { const u = m.userData; if (u.kind !== 'leaf') continue; if (bake) { m.visible = true; m.geometry.setDrawRange(0, u.full); continue; } const d = u.d = u.box.distanceToPoint(cam); m.visible = d < u.max; const keep = clamp(u.far * U.uLod.value / Math.max(d, 1), KM.value.y, KM.value.x); const nl = u.cum.length - 1, k = Math.min(nl, Math.ceil(nl * keep / .98) + 1); if (d > (this.near ?? 14)) m.geometry.setDrawRange(u.full, 6 * k); else m.geometry.setDrawRange(0, u.cum[k]); } }
 }
 
-export function plant(F) {
+export async function plant(F) {
   const r = rng(4242), w = {}, d = {}, n = V3();
   const place = (s, u) => { K.toWorld(s, u, w); const h = K.profile(s, u), e = .25, c = Math.cos(w.h), sn = Math.sin(w.h); const hu = clamp((K.profile(s, u + e) - K.profile(s, u - e)) / (2 * e), -5, 5), hs = (K.height(s + e, u) - K.height(s - e, u)) / (2 * e); n.set(-hu * c - hs * sn, 1, -hu * sn + hs * c).normalize(); return { x: w.x, y: w.y + h, z: w.z, h }; };
   const tint = (b, v) => { const q = b * (.78 + r() * .44); return [q * (1 + (r() - .5) * v), q, q * (1 + (r() - .5) * v)]; };
   // ground cover: walk the banks on a jittered grid
-  for (let s = K.S_MIN + 4; s < K.LEN - 3; s += 1.0) for (const sg of [-1, 1]) { const e = K.edges(s, sg); const end = e.top + 9;
+  for (let s = K.S_MIN + 4; s < K.LEN - 3; s += 1.0) for (const sg of [-1, 1]) { if (sg < 0) await slice(); const e = K.edges(s, sg); const end = e.top + 9;
     for (let a = e.cw + .3; a < end;) { const slope = a > e.toe && a < e.top ? e.s2 : .4; const st = 1.05 / Math.sqrt(1 + slope * slope); const ss = s + (r() - .5) * .9, uu = sg * (a + (r() - .5) * st); a += st; K.dress(ss, uu, d); if (r() > d.ivy * 1.15 - .1) { continue; }
       const p = place(ss, uu), T = { s: ss, u: uu, h: p.h }; const kind = fbm(ss * .06 + (sg > 0 ? 30 : 0), a * .15 + 4, 3); const yellow = noise(ss * .09, a * .3 + 8);
       const sc = .85 + r() * .4; const g = .9 + (yellow - .5) * .5;

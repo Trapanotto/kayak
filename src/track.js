@@ -64,13 +64,17 @@ export const floorY = (s) => { // finer than the table around sills
 };
 export const centre = (s, o = {}) => { o.x = at(T.x, s); o.z = at(T.z, s); o.h = at(T.h, s); o.y = at(T.y, s); return o; };
 
+// all section values at s. Callers ask for the same few s over and over, so the last ones are kept
+const SEC = ['cw', 'cd', 'l1', 'r1', 'lw', 'rw', 'l2', 'r2', 'lh', 'rh'].map(n => T[n]), ring = Array.from({ length: 8 }, () => ({ s: NaN, v: new Float64Array(10) })); let rp = 0;
+function sec(s) { for (let i = 0; i < 8; i++) if (ring[i].s === s) return ring[i].v; const e = ring[rp = (rp + 1) & 7], f = clamp((s - S0) / DS, 0, M - 1.001), i = f | 0, t = f - i; e.s = s; for (let k = 0; k < 10; k++) { const a = SEC[k]; e.v[k] = a[i] + (a[i + 1] - a[i]) * t; } return e.v; }
+
 // softplus-like bend with radius r
 const bend = (x, r) => x <= -r ? 0 : x >= r ? x : (x + r) * (x + r) / (4 * r);
 
 // cross-section, height above channel datum. detail=false → the smooth design surface
 export function profile(s, u, detail = true) {
   const L = u < 0, a = Math.abs(u);
-  const cw = at(T.cw, s), cd = at(T.cd, s), s1 = at(L ? T.l1 : T.r1, s), w1 = at(L ? T.lw : T.rw, s), s2 = at(L ? T.l2 : T.r2, s), H = at(L ? T.lh : T.rh, s);
+  const v = sec(s), q = L ? 0 : 1, cw = v[0], cd = v[1], s1 = v[2 + q], w1 = v[4 + q], s2 = v[6 + q], H = v[8 + q];
   const x = a - cw;
   let h = -cd * (1 - smooth(-.26, .22, x)) + Math.min(a / cw, 1) ** 2 * .03;
   if (x > 0) h += s1 * .72 * bend(x, .5) + s1 * .28 * x * x / Math.max(w1, 1);          // slightly dished slab
@@ -95,7 +99,7 @@ export function coastY(s, u) { const f = s - LEN - shoreWob(u); const land = 4.6
 export const height = (s, u) => at(T.y, s) + profile(s, u);
 
 // where the lower slab ends / upper bank tops out, on side sgn
-export const edges = (s, sgn) => { const L = sgn < 0, cw = at(T.cw, s), w1 = at(L ? T.lw : T.rw, s), s2 = at(L ? T.l2 : T.r2, s), H = at(L ? T.lh : T.rh, s); return { cw, toe: cw + w1, top: cw + w1 + H / s2, steep: s2 > 3.2, H, s2 }; };
+export const edges = (s, sgn) => { const v = sec(s), q = sgn < 0 ? 0 : 1, cw = v[0], w1 = v[4 + q], s2 = v[6 + q], H = v[8 + q]; return { cw, toe: cw + w1, top: cw + w1 + H / s2, steep: s2 > 3.2, H, s2 }; };
 
 // surface dressing masks at (s,u): ivy, litter, moss
 export function dress(s, u, o = {}) {

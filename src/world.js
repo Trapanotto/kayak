@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GL, mat, U } from './shade.js';
 import * as K from './track.js';
-import { rng, lerp, clamp, smooth, fbm, noise } from './util.js';
+import { rng, lerp, clamp, smooth, fbm, noise } from './util.js';  import { slice, built } from './load.js';
 import { depthFS } from './terrain.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), UP = V3(0, 1, 0);
 
@@ -19,7 +19,7 @@ void main(){ if(vS.x>14.5){vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N; vec4 f1
 export class Solids {
   constructor() { this.ch = new Map(); }
   b(s, open) { const k = typeof s === 'string' ? s : open ? 'o' + Math.floor(s / 60) : Math.floor(s / 24) + ''; if (!this.ch.has(k)) this.ch.set(k, { p: [], n: [], u: [], s: [], t: [], i: [], open: !!open }); return this.ch.get(k); }
-  vert(g, p, n, u, v, S, T) { g.p.push(p.x, p.y, p.z); g.n.push(n.x, n.y, n.z); g.u.push(u, v); g.s.push(...S); g.t.push(...T); return g.p.length / 3 - 1; }
+  vert(g, p, n, u, v, S, T) { g.p.push(p.x, p.y, p.z); g.n.push(n.x, n.y, n.z); g.u.push(u, v); g.s.push(S[0], S[1], S[2], S[3]); g.t.push(T[0], T[1], T[2]); return g.p.length / 3 - 1; }
   tube(g, pts, rad, sides, S, Tf, uvs = 1) { const base = []; let len = 0; const d = V3(), a = V3(), b = V3(), q = V3(); let ref = Math.abs(pts[1].clone().sub(pts[0]).normalize().y) > .9 ? V3(1, 0, 0) : UP;
     pts.forEach((p, i) => { d.copy(pts[Math.min(i + 1, pts.length - 1)]).sub(pts[Math.max(i - 1, 0)]).normalize(); a.crossVectors(d, ref).normalize(); b.crossVectors(d, a); if (i) len += p.distanceTo(pts[i - 1]); base.push([]); const c = Math.max(1, Math.round(2 * Math.PI * rad[0] * uvs)); for (let j = 0; j <= sides; j++) { const t = j / sides * 6.2832; q.set(0, 0, 0).addScaledVector(a, Math.cos(t)).addScaledVector(b, Math.sin(t)); const w = p.clone().addScaledVector(q, rad[i]); base[i].push(this.vert(g, w, q, j / sides * c, len * uvs, S, Tf(w))); } });
     for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < sides; j++) { const A = base[i][j], B = base[i][j + 1], C = base[i + 1][j], D = base[i + 1][j + 1]; g.i.push(A, B, C, B, D, C); } }
@@ -28,7 +28,7 @@ export class Solids {
   finish(scene) { const m = [0, 1].map(o => mat({ vs: SVS, fs: SFS, side: THREE.DoubleSide, uniforms: { uOpen: { value: o } } })), dm = mat({ vs: SVS, fs: depthFS, side: THREE.DoubleSide }); for (const [key, g] of this.ch) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); q.setAttribute('aUV', new THREE.Float32BufferAttribute(g.u, 2)); q.setAttribute('aS', new THREE.Float32BufferAttribute(g.s, 4)); q.setAttribute('aT', new THREE.Float32BufferAttribute(g.t, 3)); q.setIndex(g.i); const me = new THREE.Mesh(q, m[g.open ? 1 : 0]); me.userData = { depth: dm, kind: 'solid', near: g.open || g.t[0] > K.LEN - 90, tag: key, piv: g.piv }; me.matrixAutoUpdate = false; scene.add(me); } }
 }
 
-export function buildWorld(scene, F, place) {
+export async function buildWorld(scene, F, place) {
   const S = new Solids(), r = rng(99), w = {};
   const T0 = (s, u, y0) => (p) => [s, u, p.y - y0];
   const frame = (s) => { const c = K.centre(s); return { c, X: V3(Math.cos(c.h), 0, Math.sin(c.h)), Z: V3(Math.sin(c.h), 0, -Math.cos(c.h)) }; };
@@ -45,7 +45,7 @@ export function buildWorld(scene, F, place) {
       const nl = 15 + Math.floor(r() * 8), lb = open ? [...Array(nl)].map((_, i) => { const t = i / (nl - 1), a = i * 2.4 + r() * .9; return { y: (t - .5) * 1.75 * hy, a, R: cr * (.24 + .26 * r()) * (1 - .38 * t), d: cr * (.25 + .85 * r()) * (1 - .8 * t * t) }; }) : null;
       if (open) for (let i = 0; i < N; i++) { const b = lb[i % nl], z = -.55 + 1.55 * r(), a = r() * 6.283, q = Math.sqrt(Math.max(0, 1 - z * z)), k = .45 + .95 * r(); const p = c0.clone().add(V3(Math.cos(b.a) * b.d + q * Math.cos(a) * b.R * k, b.y + z * b.R * .62 * k, Math.sin(b.a) * b.d + q * Math.sin(a) * b.R * k)); n.set(q * Math.cos(a), z + .4, q * Math.sin(a)).normalize(); F.add(kind, p.x, p.y, p.z, n.lerp(UP, .35).normalize(), r() * 6.28, (.45 + r() * .52) * (H / 11) ** .5, tn(hue * (.60 + .42 * ((i % nl) * .618 % 1)), .22), .10 + .90 * smooth(-.5, .7, z * .7 + (k - .9) * .7), { s, u, h: p.y - y0 }, null, grp); }
       else for (let i = 0; i < N; i++) { const z = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - z * z), rd = .5 + .5 * r() ** .45; const lob = .82 + .3 * Math.sin(a * 3 + s) * Math.sin(z * 4 + u); const p = c0.clone().add(V3(q * Math.cos(a) * cr * rd * lob, z * hy * rd, q * Math.sin(a) * cr * rd * lob)); n.set(q * Math.cos(a), z + .5, q * Math.sin(a)).normalize(); F.add(kind, p.x, p.y, p.z, n.lerp(UP, .4).normalize(), r() * 6.28, (.95 + r() * .6) * (H / 14) ** .5 * (open ? .82 : 1), tn(hue, .12), .45 + .55 * rd * smooth(-1, .6, z), { s, u, h: p.y - y0 }, null, grp); } } };
-  for (let s = K.S_MIN + 4; s < K.LEN - 14; s += 2.3) for (const sg of [-1, 1]) { const e = K.edges(s, sg); if (s > K.tunnel.a - 3 && s < K.tunnel.b + 3) continue; const nearB = K.bridges.some(b => Math.abs(b.s - s) < b.w / 2 + 2.5);
+  for (let s = K.S_MIN + 4; s < K.LEN - 14; s += 2.3) for (const sg of [-1, 1]) { if (sg < 0) { built(.6 + .15 * s / K.LEN); await slice(); } const e = K.edges(s, sg); if (s > K.tunnel.a - 3 && s < K.tunnel.b + 3) continue; const nearB = K.bridges.some(b => Math.abs(b.s - s) < b.w / 2 + 2.5);
     for (let k = 0; k < 2; k++) { if (r() < .28) continue; const ss = s + r() * 2, u = sg * (e.top + (k ? 6 + r() * 11 : .9 + r() * 3.5)); if (nearB && k === 0) continue; const p = place(ss, u); const con = fbm(ss * .03 + sg * 9, 4, 2) > .52 ? .75 : .22; const kd = r() < con ? 'cedar' : r() < .6 ? 'alder' : 'maple'; tree(ss, u, V3(p.x, p.y, p.z), (kd === 'cedar' ? 11 + r() * 13 : 8 + r() * 8) * (k ? 1.15 : .85), kd); } }
   // shoreline trees, lit by open sky
   for (let u = 11; u < 230; u += 3.1) for (const sg of [-1, 1]) for (let k = 0; k < 3; k++) { if (r() < .22 + u * .0014) continue; const uu = sg * (u + r() * 3), f = -9 - k * 6.5 - r() * 7, s = K.LEN + f + Math.min(0, K.shoreWob(uu)); K.toWorld(s, uu, w); const y = K.coastY(s, uu); const kd = r() < (k === 2 ? .55 : .28) ? 'cedar' : r() < .35 ? 'alder' : 'maple'; tree(s, uu, V3(w.x, y, w.z), (kd === 'cedar' ? 8 + r() * 13 : 5 + r() * 8 + k * 1.5), kd, true); }

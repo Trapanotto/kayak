@@ -54,7 +54,7 @@ function decal(draw, w = 512, h = 512) { const c = document.createElement('canva
 export class Rig {
   constructor(scene) { this.scene = scene; this.root = new THREE.Object3D(); this.root.matrixAutoUpdate = false; this.parts = []; this.time = 0; this.pose = { l: 0, r: 0, st: 0, ph: 0 }; this.pad = { c: V3(0, .5, -.42), a: V3(1, 0, 0), n: V3(0, 1, 0), vc: V3(), va: V3() }; this.broken = false; this.brk = 0; }
   add(geo, m, parent) { const me = new THREE.Mesh(geo, m); me.matrixAutoUpdate = false; me.frustumCulled = false; me.userData = { depth: m.userData.depth, prev: new THREE.Matrix4(), parent }; me.onBeforeRender = () => { m.uniforms.uPM.value.copy(me.userData.prev); m.uniformsNeedUpdate = true; }; this.scene.add(me); this.parts.push(me); return me; }
-  async build() {
+  async build(arm) {
     // hull
     const hull = boatMat(RIGID, GRIME + `uniform sampler2D uDec; void main(){clipW(); if(vL.z>-.585&&vL.z<.31&&vL.y>.30&&abs(vL.x)<.235*sqrt(max(0.,1.-pow((vL.z+.135)/.47,2.))))discard; vec3 N=normalize(vN); if(!gl_FrontFacing)N=-N; vec3 n=normalize(N+(vec3(nz(vL.xz*2.7).xyz)-.5)*.045+(vec3(nz(vL.xz*9.).xyz)-.5)*.03);
       vec3 alb=vec3(.86,.60,.012); float rough=.34,f0=.045,trans=0.; float ao=1.; alb*=mix(vec3(1.),vec3(1.03,.93,.8),nz(vL.xz*.7).x*.6);
@@ -80,7 +80,7 @@ export class Rig {
     this.add(tube([...Array(65)].map((_, i) => { const [x, z] = rim(i / 64 * Math.PI * 2); return V3(x * 1.012, deckAt(Math.min(Math.abs(x), .24), Math.max(z, -.62)) + .010, -.135 + (z + .135) * 1.012); }), Array(65).fill(.0085), 8), boatMat(RIGID, `void main(){clipW();vec3 N=normalize(vN);vec3 n=N,alb=vec3(.10,.018,.028);float rough=.6,f0=.04,trans=0.,ao=.7*caps(vP,N,-1);${LIT}}`));
     // waist / drytop just at the bottom of frame
     this.torso = this.add(lathe(14, 40, (t, v) => { const a = v * 6.2832; const r = lerp(.150, .185, t), y = lerp(.44, .72, t); return [Math.sin(a) * r * 1.12, y, .17 + Math.cos(a) * r * .72, v, t]; }), boatMat(RIGID, `void main(){clipW();vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;vec4 a=nz(vL.xy*2.4);vec3 n=normalize(N+(a.xyz-.5)*.5);vec3 alb=mix(vec3(.02,.05,.20),vec3(.6),smoothstep(.02,.0,abs(vU.y-.45)-.05));float rough=.55,f0=.04,trans=0.,ao=.7;${LIT}}`));
-    await this.buildArms(); this.buildPaddle();
+    await this.buildArms(arm); this.buildPaddle();
   }
   buildPaddle() {
     const art = decal((x, w, h) => { x.clearRect(0, 0, w, h); x.strokeStyle = '#d5dade'; x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = 7; // contour-line motif
@@ -100,8 +100,8 @@ export class Rig {
     // snapped blade tumbling away
     const loose = merge([blade(1), shaft(.6, .66, true)]); loose.translate(-.8, 0, 0); this.loose = this.add(loose, mk(1)); this.loose.visible = false; this.loose.userData.free = true; this.lo = { p: V3(), v: V3(), q: new THREE.Quaternion(), w: V3() };
   }
-  async buildArms() {
-    const b = await (await fetch('assets/arm.bin')).arrayBuffer(), [nv, ni] = new Uint32Array(b, 0, 2), d = new Float32Array(b, 8, nv * 7), ix = new Uint32Array(b, 8 + nv * 28, ni);
+  async buildArms(b) {
+    const [nv, ni] = new Uint32Array(b, 0, 2), bb = new Float32Array(b, 8, 6), pq = new Uint16Array(b, 32, nv * 3), o1 = 32 + nv * 6 + (nv * 6 % 4 ? 2 : 0), nq = new Int8Array(b, o1, nv * 4), ix = new Uint16Array(b, o1 + nv * 4, ni), d = new Float32Array(nv * 7); for (let i = 0; i < nv; i++) { for (let c = 0; c < 3; c++) { d[i * 7 + c] = bb[c] + pq[i * 3 + c] / 65535 * (bb[3 + c] - bb[c]); d[i * 7 + 3 + c] = nq[i * 4 + c] / 127; } d[i * 7 + 6] = nq[i * 4 + 3] / 127; }
     const mk = (sg) => { const g = new THREE.BufferGeometry(), p = new Float32Array(nv * 3), n = new Float32Array(nv * 3), a = new Float32Array(nv); for (let i = 0; i < nv; i++) { p[i * 3] = d[i * 7] * sg; p[i * 3 + 1] = d[i * 7 + 1]; p[i * 3 + 2] = d[i * 7 + 2]; n[i * 3] = d[i * 7 + 3] * sg; n[i * 3 + 1] = d[i * 7 + 4]; n[i * 3 + 2] = d[i * 7 + 5]; a[i] = d[i * 7 + 6]; } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('aAO', new THREE.BufferAttribute(a, 1)); g.setIndex(new THREE.BufferAttribute(ix, 1)); return g; };
     const vs = `in float aAO; uniform mat4 uB[3],uBP[3]; uniform float uSide; out float vAO; void main(){ float z=position.z; float kw=smoothstep(-.012,.030,z),ke=smoothstep(.17,.34,z); vec4 p=vec4(position,1.),nn=vec4(normal,0.); p.z+=max(0.,z-.42)*3.; p.xy*=1.+.6*smoothstep(.42,.52,z); vec4 q=uB[0]*p*(1.-kw)+uB[1]*p*kw*(1.-ke)+uB[2]*p*ke; vec3 m=(uB[0]*nn*(1.-kw)+uB[1]*nn*kw*(1.-ke)+uB[2]*nn*ke).xyz; vec4 r=uBP[0]*p*(1.-kw)+uBP[1]*p*kw*(1.-ke)+uBP[2]*p*ke; vP=q.xyz;vN=normalize(m);vL=position;vU=vec2(position.x*uSide,position.z);vAO=aAO;vT=uBT+vec3(0.,0.,.5);vCN=uVP*q;vCP=uPVP*r;gl_Position=projectionMatrix*viewMatrix*q; }`;
     const fs = GRIME + `in float vAO; uniform float uSide; void main(){clipW(); if(distance(vP,uCam)<.13*smoothstep(.30,.40,vL.z))discard; vec3 N=normalize(vN); if(vL.z>.28&&dot(N,uCam-vP)<0.)discard; vec3 q=vL*vec3(uSide,1.,1.); vec2 g=vec2(atan(q.x,q.y)*.045,q.z); vec4 a=nz(g*2.3+.2),b=nz(g*9.),c=nz(g*26.);

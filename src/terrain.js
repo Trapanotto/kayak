@@ -54,10 +54,10 @@ void main(){
   float iv=vM.x; Mt sl=mixm(so,tap(3.,q*.4),.4); sl.a.rgb*=.5; m=mixm(m,sl,smoothstep(.25,.8,iv)*(1.-.75*wall));
   {float shr=smoothstep(1146.,1158.,s)*smoothstep(8.6,10.5,abs(u));m.a.rgb=mix(m.a.rgb,ms.a.rgb*vec3(.55,.62,.42),shr);}
   // --- wetness + channel water
-  float edge=cw*(.78+.22*(n1.x-.5)*2.)+(nz(vec2(s*.6,uTime*.15)).x-.5)*.20+(n2.x-.5)*.17+(n3.x-.5)*.10; edge+=(n3.y-.5)*.13+(nz(q*4.7).x-.5)*.07; float wa=smoothstep(edge+.03,edge-.09,abs(u))*step(.0,s+2.); float dmp=smoothstep(edge+.16,edge+.02,abs(u));
+  float edge=cw*(.78+.22*(n1.x-.5)*2.)+(nz(vec2(s*.6,uTime*.15)).x-.5)*.20+(n2.x-.5)*.17+(n3.x-.5)*.10; edge+=(n3.y-.5)*.13+(nz(q*4.7).x-.5)*.07; float wa=smoothstep(edge+.03,edge-.09,abs(u))*step(${K.ORG.toFixed(1)}-2.,s); float dmp=smoothstep(edge+.16,edge+.02,abs(u));
   float damp_=max(smoothstep(edge+.75+n1.y*.6,edge,abs(u)),stain*.35); damp_*=1.-.6*lm;
-  vec3 alb=m.a.rgb*mix(vec3(1.27,1.17,1.05),vec3(1.12,1.10,1.0),max(lm,mm)); float rough=m.n.b; alb*=mix(1.,.5,damp_)*mix(1.,.58,dmp); rough=mix(rough,.34,damp_*.8);
-  float sw=0.; ${K.seeps.map(q => `sw=max(sw,smoothstep(${q.a.toFixed(1)},${(q.a + 10).toFixed(1)},s)*smoothstep(${q.b.toFixed(1)},${(q.b - 10).toFixed(1)},s)*smoothstep(.98,.60,abs(u-(${q.u.toFixed(2)}))+(n2.x-.5)*.35+(n3.x-.5)*.16));`).join('')} if(sw>.01){float sg=nz(vec2((s-5.*uTime)*.30,u*8.)).x*.6+nz(vec2((s-6.5*uTime)*.8,u*15.)).y*.4;alb=mix(alb,alb*.42+vec3(.012,.014,.016),sw);alb=mix(alb,vec3(.70),sw*smoothstep(.58,.74,sg)*.38);rough=mix(rough,.13,sw);damp_=max(damp_,sw);}
+  vec3 alb=m.a.rgb*mix(vec3(1.27,1.17,1.05),vec3(1.12,1.10,1.0),max(lm,mm)); float rough=m.n.b; alb*=mix(1.,.42,damp_)*mix(1.,.50,dmp); rough=mix(rough,.36,dmp*.6); rough=mix(rough,.17,damp_*.9);
+  float sw=0.; ${K.seeps.map(q => `sw=max(sw,smoothstep(${q.a.toFixed(1)},${(q.a + 10).toFixed(1)},s)*smoothstep(${q.b.toFixed(1)},${(q.b - 10).toFixed(1)},s)*smoothstep(.98,.60,abs(u-(${q.u.toFixed(2)}))+(n2.x-.5)*.35+(n3.x-.5)*.16));`).join('')} if(sw>.01){float sg=nz(vec2((s-5.*uTime)*.30,u*8.)).x*.6+nz(vec2((s-6.5*uTime)*.8,u*15.)).y*.4;alb=mix(alb,alb*.42+vec3(.012,.014,.016),sw);alb=mix(alb,vec3(.70),sw*smoothstep(.45,.85,sg)*.13);rough=mix(rough,.13,sw);damp_=max(damp_,sw);}
   vec3 n=tnorm(m.n.xy,N,Tg,B,mix(1.25,.7,damp_)); float f0=.04,ao=mix(1.,.55+.6*m.a.a,max(lm,mm)*.7)*(1.-.45*j); ao*=mix(1.,.42,smoothstep(.3,.9,iv)*(1.-wall));
   float open=0.;
   if(wa>.001){
@@ -67,7 +67,7 @@ void main(){
     vec3 wn=normalize(N-Tg*f.x*.30-B*f.y*.40);
     float depth=sat((edge-abs(u))*3.); vec3 bed=alb*mix(.70,.58,depth)*vec3(1.04,.97,.93)+vec3(.018,.020,.022); 
     float cd=distance(vP,uCam),dn=smoothstep(3.,28.,cd); float th=nz(vec2((s-v*uTime)*.33,u*9.+f.x*.25)).x*.55+nz(vec2((s-v*1.2*uTime)*.85+.4,u*17.)).y*.45; th=.82*smoothstep(.58,.73,th+.05*dn)*(.45+.55*smoothstep(.35,.6,nz(vec2((s-v*uTime)*.12,u*1.3)).z)); vec3 fo=vec3(.84,.82,.82)*(.7+.3*n3.x);
-    alb=mix(alb,mix(bed,fo,.03+(foam*.24*dn+th*mix(.26,.50,dn))*rim_),wa); n=normalize(mix(n,wn,wa)); rough=mix(rough,mix(.12,.55,foam),wa); f0=mix(f0,.028,wa); ao=mix(ao,1.,wa);
+    alb=mix(alb,mix(bed,fo,.03+(foam*.20*dn+th*mix(.17,.38,dn))*rim_),wa); n=normalize(mix(n,wn,wa)); rough=mix(rough,mix(.07,.45,foam),wa); f0=mix(f0,.028,wa); ao=mix(ao,1.,wa);
   }
   {vec3 b=vP-uBoat.xyz;float l=clamp(dot(b,uBoatDir),-1.15,1.3);b-=uBoatDir*l;float d=length(b*vec3(1.,.6,1.));ao*=mix(.22,1.,smoothstep(.12,.75,d));}
   vec3 col=light(vP,alb,n,G,sat(rough),f0,0.,ao,vT,open);
@@ -78,7 +78,7 @@ export const depthFS = DFS;
 
 export function buildTerrain(scene) {
   const m = mat({ vs: VS, fs: FS }), dm = mat({ vs: VS, fs: DFS });
-  const ds = .4, s0 = -28, rows = Math.round((K.LEN - s0) / ds), per = 50;
+  const ds = .4, s0 = K.S_MIN + 2, rows = Math.round((K.LEN - s0) / ds), per = 50;
   // lateral template: fractions inside [cw, toe, top, top+34]
   const lat = (s, sg, out) => { const e = K.edges(s, sg), a = [];
     for (let i = 0; i <= 5; i++) a.push(e.cw * i / 5 * .92); a.push(e.cw * .98, e.cw + .04, e.cw + .12);

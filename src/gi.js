@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U } from './shade.js';
 import * as K from './track.js';
-export const DIM = [246, 15, 6]; const PMIN = [-26, -15, .35], PSZ = [1220, 30, 13.5];
+export const DIM = [150, 15, 6]; const PMIN = [K.S_MIN + 4, -15, .35], PSZ = [K.LEN + 14 - (K.S_MIN + 4), 30, 13.5];
 U.uPMin.value.set(PMIN[0] - PSZ[0] / DIM[0] / 2 * DIM[0] / (DIM[0] - 1), PMIN[1] - PSZ[1] / (DIM[1] - 1) / 2, PMIN[2] - PSZ[2] / (DIM[2] - 1) / 2);
 U.uPSize.value.set(PSZ[0] * DIM[0] / (DIM[0] - 1), PSZ[1] * DIM[1] / (DIM[1] - 1), PSZ[2] * DIM[2] / (DIM[2] - 1));
 const N = DIM[0] * DIM[1] * DIM[2];

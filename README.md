@@ -1,6 +1,6 @@
 # Trapanotto Kayak
 
-First-person downhill kayaking: one 1.2 km drainage ditch, from a ledge in the trees to the sea.
+First-person downhill kayaking: 700 metres of drainage ditch, from a ledge in the trees to the sea. A good run takes about 40 seconds and gets faster all the way down.
 
 ## Play
 
@@ -20,16 +20,20 @@ To run it locally, double-click `Play Trapanotto Kayak.cmd`, or run `node server
 
 Gamepads work too: left stick steers, A or right trigger paddles and tucks, left trigger brakes, Y restarts, Start pauses. A or Start begins a run.
 
-Water is fast, leaves and ivy are slow, and a hard hit flips you. Rocks sit in the channel, so the fast line needs dodging. On the three big bends, a wet strip on the outer wall is slicker than the channel.
+Water is fast, leaves and ivy are slow. Ride the bends up on the outer wall, where a wet strip is slicker than the channel. The five ledges launch you. The first hard hit is a wild save; a second one before you have settled flips you.
 
-Medals: gold 1:13, silver 1:20, bronze 1:35.
+Medals: gold 0:44, silver 0:49, bronze 0:58.
 
 ## Code
 
 Plain ES modules, no build step. `src/track.js` defines the course; terrain, plants, physics and lighting all read from it.
 
-`assets/probes.bin` is the baked indirect light. If you change the course or the trees, open the page with `?dev` and rebake it with `G.bakeRun(1)` in the console, which returns the data to save there.
+`assets/probes.bin` is the baked indirect light. If you change the course or the trees, open the page with `?dev` and rebake it with `G.bakeRun(2)` in the console, which returns the data to save there.
 `tools/make-arm.mjs` regenerates the arm mesh.
+
+## Rendering
+
+Every frame: depth prepass, ambient occlusion and sun contact shadows (half resolution), light shafts from the shadow map, forward shading (HDRI specular with an environment BRDF, baked bounce light, normal and roughness maps, screen-space reflections on wet surfaces), temporal anti-aliasing, motion blur, the boat layer, bloom, auto exposure, tone mapping and lens effects. The sea has its own planar reflection.
 
 ## Credits
 
